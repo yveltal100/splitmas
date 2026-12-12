@@ -20,3 +20,16 @@ class TestAmong(unittest.TestCase):
     def test_among(self):
         out = split_expenses("split 450k IDR among Ana, Budi, Citra")
         self.assertIn("150,000 each", out)
+
+class TestV4(unittest.TestCase):
+    def test_tidak_bayar_counts_as_zero_payer(self):
+        out = split_expenses("Ana bayar Rp300.000, Budi bayar Rp150.000, Citra tidak bayar")
+        self.assertIn("across 3 people", out)
+        self.assertIn("Citra → Ana: IDR 150,000", out)
+    def test_tip_word_first(self):
+        out = split_expenses("Ana paid 300k IDR, Budi paid 0 IDR, tip 10%")
+        self.assertIn("330,000", out)
+    def test_zero_without_currency_keeps_group_currency(self):
+        out = split_expenses("Ana paid $40, Budi paid $20, Citra paid 0")
+        self.assertIn("USD 60.00", out)
+        self.assertNotIn("IDR", out)

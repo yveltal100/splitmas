@@ -28,16 +28,27 @@ def parse_expenses(text: str):
     # Split on commas/semicolons/newlines but keep thousands separators intact-ish
     parts = re.split(r"[;\n]+|,\s+(?=[A-Za-z])", text)
     for part in parts:
-        m = re.search(r"([A-Za-z][A-Za-z .'-]{0,24}?)\s+(?:paid|pay|bayar|membayar|talangin|nalangin)?\s*(Rp|\$|€|£|¥)?\s*([0-9][0-9.,]*\s*(?:k|rb|ribu|jt|juta)?)\s*([A-Za-z]{3})?", part.strip(), re.I)
+        part = part.strip()
+        # Zero payers stated in words: "Citra tidak bayar", "Citra didn't pay"
+        z = re.search(r"([A-Za-z][A-Za-z .'-]{0,24}?)\s+(?:(?:tidak|belum|nggak|gak)\s+(?:bayar|membayar)|didn'?t\s+pay|did\s+not\s+pay|paid\s+nothing|hasn'?t\s+paid)\b", part, re.I)
+        if z:
+            zname = z.group(1).strip(" :")
+            if zname and zname.lower() not in {"split","expense","expenses"}:
+                entries.append((zname.title(), Decimal(0), ""))
+            continue
+        m = re.search(r"([A-Za-z][A-Za-z .'-]{0,24}?)\s+(?:paid|pay|bayar|membayar|talangin|nalangin)?\s*(Rp|\$|€|£|¥)?\s*([0-9][0-9.,]*\s*(?:k|rb|ribu|jt|juta)?)\s*([A-Za-z]{3})?", part, re.I)
         if not m:
             continue
         name = re.sub(r"^(split|expenses?|dinner|lunch|trip|bill)\s*:?\s*","",m.group(1).strip(),flags=re.I).strip(" :")
         if not name or name.lower() in {"split","expense","expenses","plus","tip","tax","service","pajak","total"}:
             continue
+        amount = _amount(m.group(3))
         cur = (m.group(4) or "").upper()
         if cur not in _CURRENCIES:
-            cur = _SYMBOLS.get(m.group(2) or "", "IDR")
-        entries.append((name.title(), _amount(m.group(3)), cur))
+            # A zero with no stated currency inherits the group's base
+            # currency instead of forcing a conversion into IDR.
+            cur = _SYMBOLS.get(m.group(2) or "", "" if amount == 0 else "IDR")
+        entries.append((name.title(), amount, cur))
     # de-dupe by name, summing
     merged: dict[str, list] = {}
     for name, amt, cur in entries:
@@ -83,17 +94,18 @@ def split_expenses(text: str) -> str:
         return ("Send me who paid what, one line is enough. Example:\n"
                 "`Ana paid 300k IDR, Budi paid 150k IDR, Citra paid 0 IDR`\n"
                 "Mixed currencies work too: `Ana paid $40, Budi paid 300k IDR, Citra paid 0`.")
-    base = "IDR" if any(c == "IDR" for _,_,c in entries) else entries[0][2]
+    stated = [c for _, a, c in entries if c and a != 0] or [c for _, _, c in entries if c] or ["IDR"]
+    base = "IDR" if "IDR" in stated else stated[0]
     converted, fx_notes = [], []
     for name, amt, cur in entries:
-        if cur == base:
+        if cur in ("", base):
             converted.append((name, amt))
         else:
             rate = fx_rate(cur, base)
             converted.append((name, amt * rate))
             fx_notes.append(f"live FX: 1 {cur} = {_fmt(rate, base)}")
-    tip_m = re.search(r"(\d+(?:[.,]\d+)?)\s*%\s*(?:tip|tax|service|pajak)", text, re.I)
-    tip_pct = Decimal(tip_m.group(1).replace(",", ".")) if tip_m else Decimal(0)
+    tip_m = re.search(r"(?:(\d+(?:[.,]\d+)?)\s*%\s*(?:tip|tax|service|pajak)|(?:tip|tax|service|pajak)\s*(\d+(?:[.,]\d+)?)\s*%)", text, re.I)
+    tip_pct = Decimal((tip_m.group(1) or tip_m.group(2)).replace(",", ".")) if tip_m else Decimal(0)
     if tip_pct:
         converted = [(n, a * (1 + tip_pct / 100)) for n, a in converted]
     total = sum(a for _, a in converted)

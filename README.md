@@ -15,5 +15,13 @@ Splitmas replies with the total, the equal share, and the fewest repayments to
 settle up, plus a copyable summary for your group chat. Mixed currencies work
 too; live exchange rates come from frankfurter.app.
 
+Also understood, in English or Indonesian:
+
+```
+Ana bayar Rp300.000, Budi bayar Rp150.000, Citra tidak bayar
+Ana paid 300k IDR, Budi paid 0 IDR, tip 10%
+split 450k IDR among Ana, Budi, Citra
+```
+
 Built for Merry Shipmas 2026, Fetch.ai lane. The web version is `index.html`
 (GitHub Pages); the ASI:One agent lives in `agent/`.
