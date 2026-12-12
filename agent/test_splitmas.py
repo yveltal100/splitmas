@@ -9,3 +9,9 @@ class T(unittest.TestCase):
     def test_help(self):
         self.assertIn("Example",split_expenses("hello"))
 if __name__=="__main__": unittest.main()
+
+class TestTip(unittest.TestCase):
+    def test_tip(self):
+        out = split_expenses("Ana paid 300k IDR, Budi paid 0 IDR, plus 10% tip")
+        self.assertIn("330,000", out)
+        self.assertIn("Budi → Ana: IDR 165,000", out)

@@ -32,7 +32,7 @@ def parse_expenses(text: str):
         if not m:
             continue
         name = re.sub(r"^(split|expenses?|dinner|lunch|trip|bill)\s*:?\s*","",m.group(1).strip(),flags=re.I).strip(" :")
-        if not name or name.lower() in {"split","expense","expenses"}:
+        if not name or name.lower() in {"split","expense","expenses","plus","tip","tax","service","pajak","total"}:
             continue
         cur = (m.group(4) or "").upper()
         if cur not in _CURRENCIES:
@@ -81,6 +81,10 @@ def split_expenses(text: str) -> str:
             rate = fx_rate(cur, base)
             converted.append((name, amt * rate))
             fx_notes.append(f"live FX: 1 {cur} = {_fmt(rate, base)}")
+    tip_m = re.search(r"(\d+(?:[.,]\d+)?)\s*%\s*(?:tip|tax|service|pajak)", text, re.I)
+    tip_pct = Decimal(tip_m.group(1).replace(",", ".")) if tip_m else Decimal(0)
+    if tip_pct:
+        converted = [(n, a * (1 + tip_pct / 100)) for n, a in converted]
     total = sum(a for _, a in converted)
     share = total / len(converted)
     balances = [(n, a - share) for n, a in converted]
@@ -98,6 +102,8 @@ def split_expenses(text: str) -> str:
     lines = [f"**Splitmas** split {_fmt(total, base)} across {len(converted)} people "
              f"({_fmt(share, base)} each).", "", "**Fewest repayments:**"]
     lines += [f"- {t}" for t in transfers] or ["- Everyone is already even. 🎉"]
+    if tip_pct:
+        lines += ["", f"_Includes {tip_pct}% tip/tax, split equally._"]
     if fx_notes:
         lines += ["", "_" + "; ".join(sorted(set(fx_notes))) + " (frankfurter.app)_"]
     lines += ["", "**Copy for WhatsApp:**",
