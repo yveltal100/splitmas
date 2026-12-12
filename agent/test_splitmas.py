@@ -15,3 +15,8 @@ class TestTip(unittest.TestCase):
         out = split_expenses("Ana paid 300k IDR, Budi paid 0 IDR, plus 10% tip")
         self.assertIn("330,000", out)
         self.assertIn("Budi → Ana: IDR 165,000", out)
+
+class TestAmong(unittest.TestCase):
+    def test_among(self):
+        out = split_expenses("split 450k IDR among Ana, Budi, Citra")
+        self.assertIn("150,000 each", out)

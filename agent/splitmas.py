@@ -67,6 +67,17 @@ def _fmt(amount: Decimal, cur: str) -> str:
     return f"{cur} {v:,.0f}" if q == 1 else f"{cur} {v:,.2f}"
 
 def split_expenses(text: str) -> str:
+    among = re.search(r"(?:split|divide|bagi)\s+(?:Rp|\$|€|£|¥)?\s*([0-9][0-9.,]*\s*(?:k|rb|ribu|jt|juta)?)\s*([A-Za-z]{3})?\s+(?:among|between|for|ke|untuk)\s+(.+)", text, re.I)
+    if among:
+        names = [n.strip(" .") for n in re.split(r",|\band\b|\bdan\b", among.group(3)) if n.strip(" .")]
+        cur = (among.group(2) or "IDR").upper()
+        if cur not in _CURRENCIES: cur = "IDR"
+        if len(names) >= 2:
+            total = _amount(among.group(1))
+            share = total / len(names)
+            return (f"**Splitmas** split {_fmt(total, cur)} across {len(names)} people "
+                    f"({_fmt(share, cur)} each): " + ", ".join(n.title() for n in names) + ".\n\n"
+                    f"**Copy for WhatsApp:**\n```\nSplitmas: everyone owes {_fmt(share, cur)}\n```")
     entries = parse_expenses(text)
     if len(entries) < 2:
         return ("Send me who paid what, one line is enough. Example:\n"
