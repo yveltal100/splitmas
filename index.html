@@ -15,13 +15,13 @@ function parse(t){let out=[];for(const part of t.split(/[;\n]+|,\s+(?=[A-Za-z])/
 const fmt=(v,c)=>c+" "+v.toLocaleString("en-US",{maximumFractionDigits:["IDR","JPY","KRW","VND"].includes(c)?0:2});
 async function go(){const e=parse(document.getElementById("in").value);const out=document.getElementById("out");
 if(e.length<2){out.textContent="Example: Ana paid 300k IDR, Budi paid 150k IDR, Citra paid 0 IDR";return}
-const stated=e.filter(x=>x[2]&&x[1]!==0).map(x=>x[2]);const base=stated.includes("IDR")?"IDR":(stated[0]||"IDR");let conv=[],notes=[];
-for(const[n,a,c]of e){if(c===""||c===base)conv.push([n,a]);else{const r=await(await fetch(`https://api.frankfurter.app/latest?from=${c}&to=${base}`)).json();conv.push([n,a*r.rates[base]]);notes.push(`live FX: 1 ${c} = ${fmt(r.rates[base],base)}`)}}
+const stated=e.filter(x=>x[2]&&x[1]!==0).map(x=>x[2]);const base=stated.includes("IDR")?"IDR":(stated[0]||"IDR");let conv=[],notes=[],bd=[];
+for(const[n,a,c]of e){if(c===""||c===base){conv.push([n,a]);bd.push(`- ${n}: ${fmt(a,base)}`)}else{const r=await(await fetch(`https://api.frankfurter.app/latest?from=${c}&to=${base}`)).json();conv.push([n,a*r.rates[base]]);notes.push(`live FX: 1 ${c} = ${fmt(r.rates[base],base)}`);bd.push(`- ${n}: ${fmt(a,c)} → ${fmt(a*r.rates[base],base)} (1 ${c} = ${fmt(r.rates[base],base)})`)}}
 const tipM=document.getElementById("in").value.match(/(?:(\d+(?:[.,]\d+)?)\s*%\s*(?:tip|tax|service|pajak)|(?:tip|tax|service|pajak)\s*(\d+(?:[.,]\d+)?)\s*%)/i);const tip=tipM?parseFloat((tipM[1]||tipM[2]).replace(",",".")):0;if(tip)conv=conv.map(([n,a])=>[n,a*(1+tip/100)]);
 const total=conv.reduce((s,x)=>s+x[1],0),share=total/conv.length;
 let d=conv.filter(x=>x[1]<share-.005).map(x=>[x[0],share-x[1]]).sort((a,b)=>b[1]-a[1]);
 let cr=conv.filter(x=>x[1]>share+.005).map(x=>[x[0],x[1]-share]).sort((a,b)=>b[1]-a[1]);
 let tr=[],i=0,j=0;while(i<d.length&&j<cr.length){const p=Math.min(d[i][1],cr[j][1]);if(p>.005)tr.push(`${d[i][0]} → ${cr[j][0]}: ${fmt(p,base)}`);d[i][1]-=p;cr[j][1]-=p;if(d[i][1]<=.005)i++;if(cr[j][1]<=.005)j++}
-out.textContent=`Split ${fmt(total,base)} across ${conv.length} people (${fmt(share,base)} each).\n\nFewest repayments:\n`+(tr.length?tr.map(t=>"- "+t).join("\n"):"- Everyone is already even 🎉")+(notes.length?"\n\n"+[...new Set(notes)].join("; ")+" (frankfurter.app)":"")+"\n\nSplitmas: "+(tr.join("; ")||"all even 🎉")}
+out.textContent=`Split ${fmt(total,base)} across ${conv.length} people (${fmt(share,base)} each).\n\nBreakdown:\n`+bd.join("\n")+"\n\nFewest repayments:\n"+(tr.length?tr.map(t=>"- "+t).join("\n"):"- Everyone is already even 🎉")+(notes.length?"\n\n"+[...new Set(notes)].join("; ")+" (frankfurter.app)":"")+"\n\nSplitmas: "+(tr.join("; ")||"all even 🎉")}
 function copyOut(){navigator.clipboard.writeText(document.getElementById("out").textContent)}
 </script></body></html>

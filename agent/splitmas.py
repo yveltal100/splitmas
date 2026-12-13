@@ -96,14 +96,16 @@ def split_expenses(text: str) -> str:
                 "Mixed currencies work too: `Ana paid $40, Budi paid 300k IDR, Citra paid 0`.")
     stated = [c for _, a, c in entries if c and a != 0] or [c for _, _, c in entries if c] or ["IDR"]
     base = "IDR" if "IDR" in stated else stated[0]
-    converted, fx_notes = [], []
+    converted, fx_notes, breakdown = [], [], []
     for name, amt, cur in entries:
         if cur in ("", base):
             converted.append((name, amt))
+            breakdown.append(f"- {name}: {_fmt(amt, base)}")
         else:
             rate = fx_rate(cur, base)
             converted.append((name, amt * rate))
             fx_notes.append(f"live FX: 1 {cur} = {_fmt(rate, base)}")
+            breakdown.append(f"- {name}: {_fmt(amt, cur)} → {_fmt(amt * rate, base)} (1 {cur} = {_fmt(rate, base)})")
     tip_m = re.search(r"(?:(\d+(?:[.,]\d+)?)\s*%\s*(?:tip|tax|service|pajak)|(?:tip|tax|service|pajak)\s*(\d+(?:[.,]\d+)?)\s*%)", text, re.I)
     tip_pct = Decimal((tip_m.group(1) or tip_m.group(2)).replace(",", ".")) if tip_m else Decimal(0)
     if tip_pct:
@@ -123,7 +125,7 @@ def split_expenses(text: str) -> str:
         if debtors[i][1] <= Decimal("0.005"): i += 1
         if creditors[j][1] <= Decimal("0.005"): j += 1
     lines = [f"**Splitmas** split {_fmt(total, base)} across {len(converted)} people "
-             f"({_fmt(share, base)} each).", "", "**Fewest repayments:**"]
+             f"({_fmt(share, base)} each).", "", "**Breakdown:**"] + breakdown + ["", "**Fewest repayments:**"]
     lines += [f"- {t}" for t in transfers] or ["- Everyone is already even. 🎉"]
     if tip_pct:
         lines += ["", f"_Includes {tip_pct}% tip/tax, split equally._"]

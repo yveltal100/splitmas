@@ -33,3 +33,11 @@ class TestV4(unittest.TestCase):
         out = split_expenses("Ana paid $40, Budi paid $20, Citra paid 0")
         self.assertIn("USD 60.00", out)
         self.assertNotIn("IDR", out)
+
+
+class TestBreakdown(unittest.TestCase):
+    def test_breakdown_shows_each_expense(self):
+        out = split_expenses("Ana paid 300k IDR, Budi paid 150k IDR, Citra paid 0 IDR")
+        self.assertIn("**Breakdown:**", out)
+        self.assertIn("- Ana: IDR 300,000", out)
+        self.assertIn("- Citra: IDR 0", out)

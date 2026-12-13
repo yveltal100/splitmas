@@ -11,9 +11,11 @@ Send one line naming who paid what:
 Ana paid 300k IDR, Budi paid 150k IDR, Citra paid 0 IDR
 ```
 
-Splitmas replies with the total, the equal share, and the fewest repayments to
-settle up, plus a copyable summary for your group chat. Mixed currencies work
-too; live exchange rates come from frankfurter.app.
+Splitmas replies with the total, the equal share, a per-expense breakdown
+(each payment converted into the settlement currency, with the FX rate used),
+and the fewest repayments to settle up, plus a copyable summary for your
+group chat. Mixed currencies work too; live exchange rates come from
+frankfurter.app.
 
 Also understood, in English or Indonesian:
 
