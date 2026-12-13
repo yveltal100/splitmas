@@ -77,6 +77,11 @@ def _fmt(amount: Decimal, cur: str) -> str:
     v = amount.quantize(q, rounding=ROUND_HALF_UP)
     return f"{cur} {v:,.0f}" if q == 1 else f"{cur} {v:,.2f}"
 
+def _fmt_rate(rate: Decimal, cur: str) -> str:
+    if rate >= Decimal("0.01"):
+        return _fmt(rate, cur)
+    return f"{cur} {rate:.6f}".rstrip("0").rstrip(".")
+
 def split_expenses(text: str) -> str:
     among = re.search(r"(?:split|divide|bagi)\s+(?:Rp|\$|€|£|¥)?\s*([0-9][0-9.,]*\s*(?:k|rb|ribu|jt|juta)?)\s*([A-Za-z]{3})?\s+(?:among|between|for|ke|untuk)\s+(.+)", text, re.I)
     if among:
@@ -96,16 +101,21 @@ def split_expenses(text: str) -> str:
                 "Mixed currencies work too: `Ana paid $40, Budi paid 300k IDR, Citra paid 0`.")
     stated = [c for _, a, c in entries if c and a != 0] or [c for _, _, c in entries if c] or ["IDR"]
     base = "IDR" if "IDR" in stated else stated[0]
+    settle_m = re.search(r"(?:settle|settled|settlement)\s+(?:in|using)\s+([A-Za-z]{3})\b|(?:dalam|pakai)\s+([A-Za-z]{3})\b", text, re.I)
+    if settle_m:
+        want = (settle_m.group(1) or settle_m.group(2)).upper()
+        if want in _CURRENCIES:
+            base = want
     converted, fx_notes, breakdown = [], [], []
     for name, amt, cur in entries:
-        if cur in ("", base):
-            converted.append((name, amt))
-            breakdown.append(f"- {name}: {_fmt(amt, base)}")
+        if cur in ("", base) or amt == 0:
+            converted.append((name, amt if cur in ("", base) else Decimal(0)))
+            breakdown.append(f"- {name}: {_fmt(amt if cur in ('', base) else Decimal(0), base)}")
         else:
             rate = fx_rate(cur, base)
             converted.append((name, amt * rate))
-            fx_notes.append(f"live FX: 1 {cur} = {_fmt(rate, base)}")
-            breakdown.append(f"- {name}: {_fmt(amt, cur)} → {_fmt(amt * rate, base)} (1 {cur} = {_fmt(rate, base)})")
+            fx_notes.append(f"live FX: 1 {cur} = {_fmt_rate(rate, base)}")
+            breakdown.append(f"- {name}: {_fmt(amt, cur)} → {_fmt(amt * rate, base)} (1 {cur} = {_fmt_rate(rate, base)})")
     tip_m = re.search(r"(?:(\d+(?:[.,]\d+)?)\s*%\s*(?:tip|tax|service|pajak)|(?:tip|tax|service|pajak)\s*(\d+(?:[.,]\d+)?)\s*%)", text, re.I)
     tip_pct = Decimal((tip_m.group(1) or tip_m.group(2)).replace(",", ".")) if tip_m else Decimal(0)
     if tip_pct:
@@ -131,6 +141,8 @@ def split_expenses(text: str) -> str:
         lines += ["", f"_Includes {tip_pct}% tip/tax, split equally._"]
     if fx_notes:
         lines += ["", "_" + "; ".join(sorted(set(fx_notes))) + " (frankfurter.app)_"]
-    lines += ["", "**Copy for WhatsApp:**",
-              "```", "Splitmas: " + ("; ".join(transfers) if transfers else "all even 🎉"), "```"]
+    copy_lines = [f"Splitmas split {_fmt(total, base)} ({_fmt(share, base)} each)"]
+    copy_lines += [b[2:] for b in breakdown]
+    copy_lines += transfers or ["All even 🎉"]
+    lines += ["", "**Copy for WhatsApp:**", "```"] + copy_lines + ["```"]
     return "\n".join(lines)

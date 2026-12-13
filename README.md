@@ -23,7 +23,11 @@ Also understood, in English or Indonesian:
 Ana bayar Rp300.000, Budi bayar Rp150.000, Citra tidak bayar
 Ana paid 300k IDR, Budi paid 0 IDR, tip 10%
 split 450k IDR among Ana, Budi, Citra
+Ana paid 20 USD, Budi paid 300k IDR, Citra paid 0, settle in USD
 ```
+
+Add `settle in <currency>` to choose the settlement currency; the copyable
+WhatsApp summary includes the per-expense breakdown.
 
 Built for Merry Shipmas 2026, Fetch.ai lane. The web version is `index.html`
 (GitHub Pages); the ASI:One agent lives in `agent/`.

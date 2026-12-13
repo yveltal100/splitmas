@@ -41,3 +41,15 @@ class TestBreakdown(unittest.TestCase):
         self.assertIn("**Breakdown:**", out)
         self.assertIn("- Ana: IDR 300,000", out)
         self.assertIn("- Citra: IDR 0", out)
+
+
+class TestSettleCurrency(unittest.TestCase):
+    def test_settle_in_usd(self):
+        out = split_expenses("Ana paid 300k IDR, Budi paid 0 IDR, settle in USD")
+        self.assertIn("split USD", out)
+        self.assertIn("Budi → Ana: USD", out)
+    def test_copy_includes_breakdown(self):
+        out = split_expenses("Ana paid 300k IDR, Budi paid 150k IDR, Citra paid 0 IDR")
+        copy_block = out.split("**Copy for WhatsApp:**")[1]
+        self.assertIn("Ana: IDR 300,000", copy_block)
+        self.assertIn("Citra → Ana: IDR 150,000", copy_block)
