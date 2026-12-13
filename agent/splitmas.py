@@ -31,10 +31,15 @@ def parse_expenses(text: str):
         part = part.strip()
         # Zero payers stated in words: "Citra tidak bayar", "Citra didn't pay"
         z = re.search(r"([A-Za-z][A-Za-z .'-]{0,24}?)\s+(?:(?:tidak|belum|nggak|gak)\s+(?:bayar|membayar)|didn'?t\s+pay|did\s+not\s+pay|paid\s+nothing|hasn'?t\s+paid)\b", part, re.I)
+        wm = re.search(r"\((\d+(?:[.,]\d+)?)\s*(?:shares?|bagian)\)", part, re.I)
+        weight = Decimal(wm.group(1).replace(",", ".")) if wm else Decimal(1)
+        if wm:
+            part = (part[:wm.start()] + " " + part[wm.end():]).strip()
         if z:
             zname = z.group(1).strip(" :")
+            zname = re.sub(r"\([^)]*\)", "", zname).strip(" :")
             if zname and zname.lower() not in {"split","expense","expenses"}:
-                entries.append((zname.title(), Decimal(0), ""))
+                entries.append((zname.title(), Decimal(0), "", weight))
             continue
         m = re.search(r"([A-Za-z][A-Za-z .'-]{0,24}?)\s+(?:paid|pay|bayar|membayar|talangin|nalangin)?\s*(Rp|\$|€|£|¥)?\s*([0-9][0-9.,]*\s*(?:k|rb|ribu|jt|juta)?)\s*([A-Za-z]{3})?", part, re.I)
         if not m:
@@ -48,15 +53,17 @@ def parse_expenses(text: str):
             # A zero with no stated currency inherits the group's base
             # currency instead of forcing a conversion into IDR.
             cur = _SYMBOLS.get(m.group(2) or "", "" if amount == 0 else "IDR")
-        entries.append((name.title(), amount, cur))
+        name = re.sub(r"\([^)]*\)", "", name).strip(" :")
+        entries.append((name.title(), amount, cur, weight))
     # de-dupe by name, summing
     merged: dict[str, list] = {}
-    for name, amt, cur in entries:
+    for name, amt, cur, weight in entries:
         if name in merged and merged[name][1] == cur:
             merged[name][0] += amt
+            merged[name][2] = max(merged[name][2], weight)
         elif name not in merged:
-            merged[name] = [amt, cur]
-    return [(n, v[0], v[1]) for n, v in merged.items()]
+            merged[name] = [amt, cur, weight]
+    return [(n, v[0], v[1], v[2]) for n, v in merged.items()]
 
 def fx_rate(src: str, dst: str) -> Decimal:
     if src == dst:
@@ -99,7 +106,7 @@ def split_expenses(text: str) -> str:
         return ("Send me who paid what, one line is enough. Example:\n"
                 "`Ana paid 300k IDR, Budi paid 150k IDR, Citra paid 0 IDR`\n"
                 "Mixed currencies work too: `Ana paid $40, Budi paid 300k IDR, Citra paid 0`.")
-    stated = [c for _, a, c in entries if c and a != 0] or [c for _, _, c in entries if c] or ["IDR"]
+    stated = [c for _, a, c, _ in entries if c and a != 0] or [c for _, _, c, _ in entries if c] or ["IDR"]
     base = "IDR" if "IDR" in stated else stated[0]
     settle_m = re.search(r"(?:settle|settled|settlement)\s+(?:in|using)\s+([A-Za-z]{3})\b|(?:dalam|pakai)\s+([A-Za-z]{3})\b", text, re.I)
     if settle_m:
@@ -107,22 +114,25 @@ def split_expenses(text: str) -> str:
         if want in _CURRENCIES:
             base = want
     converted, fx_notes, breakdown = [], [], []
-    for name, amt, cur in entries:
+    for name, amt, cur, weight in entries:
+        wtag = f" ({weight.normalize()} shares)" if weight != 1 else ""
         if cur in ("", base) or amt == 0:
-            converted.append((name, amt if cur in ("", base) else Decimal(0)))
-            breakdown.append(f"- {name}: {_fmt(amt if cur in ('', base) else Decimal(0), base)}")
+            converted.append((name, amt if cur in ("", base) else Decimal(0), weight))
+            breakdown.append(f"- {name}{wtag}: {_fmt(amt if cur in ('', base) else Decimal(0), base)}")
         else:
             rate = fx_rate(cur, base)
-            converted.append((name, amt * rate))
+            converted.append((name, amt * rate, weight))
             fx_notes.append(f"live FX: 1 {cur} = {_fmt_rate(rate, base)}")
-            breakdown.append(f"- {name}: {_fmt(amt, cur)} → {_fmt(amt * rate, base)} (1 {cur} = {_fmt_rate(rate, base)})")
+            breakdown.append(f"- {name}{wtag}: {_fmt(amt, cur)} → {_fmt(amt * rate, base)} (1 {cur} = {_fmt_rate(rate, base)})")
     tip_m = re.search(r"(?:(\d+(?:[.,]\d+)?)\s*%\s*(?:tip|tax|service|pajak)|(?:tip|tax|service|pajak)\s*(\d+(?:[.,]\d+)?)\s*%)", text, re.I)
     tip_pct = Decimal((tip_m.group(1) or tip_m.group(2)).replace(",", ".")) if tip_m else Decimal(0)
     if tip_pct:
-        converted = [(n, a * (1 + tip_pct / 100)) for n, a in converted]
-    total = sum(a for _, a in converted)
-    share = total / len(converted)
-    balances = [(n, a - share) for n, a in converted]
+        converted = [(n, a * (1 + tip_pct / 100), w) for n, a, w in converted]
+    total = sum(a for _, a, _ in converted)
+    wsum = sum(w for _, _, w in converted)
+    share = total / wsum
+    weighted = any(w != 1 for _, _, w in converted)
+    balances = [(n, a - share * w) for n, a, w in converted]
     debtors = sorted([[n, -b] for n, b in balances if b < Decimal("-0.005")], key=lambda x: -x[1])
     creditors = sorted([[n, b] for n, b in balances if b > Decimal("0.005")], key=lambda x: -x[1])
     transfers = []
@@ -134,14 +144,15 @@ def split_expenses(text: str) -> str:
         debtors[i][1] -= pay; creditors[j][1] -= pay
         if debtors[i][1] <= Decimal("0.005"): i += 1
         if creditors[j][1] <= Decimal("0.005"): j += 1
+    per = f"{_fmt(share, base)} per share, weighted" if weighted else f"{_fmt(share, base)} each"
     lines = [f"**Splitmas** split {_fmt(total, base)} across {len(converted)} people "
-             f"({_fmt(share, base)} each).", "", "**Breakdown:**"] + breakdown + ["", "**Fewest repayments:**"]
+             f"({per}).", "", "**Breakdown:**"] + breakdown + ["", "**Fewest repayments:**"]
     lines += [f"- {t}" for t in transfers] or ["- Everyone is already even. 🎉"]
     if tip_pct:
         lines += ["", f"_Includes {tip_pct}% tip/tax, split equally._"]
     if fx_notes:
         lines += ["", "_" + "; ".join(sorted(set(fx_notes))) + " (frankfurter.app)_"]
-    copy_lines = [f"Splitmas split {_fmt(total, base)} ({_fmt(share, base)} each)"]
+    copy_lines = [f"Splitmas split {_fmt(total, base)} ({per})"]
     copy_lines += [b[2:] for b in breakdown]
     copy_lines += transfers or ["All even 🎉"]
     lines += ["", "**Copy for WhatsApp:**", "```"] + copy_lines + ["```"]

@@ -53,3 +53,11 @@ class TestSettleCurrency(unittest.TestCase):
         copy_block = out.split("**Copy for WhatsApp:**")[1]
         self.assertIn("Ana: IDR 300,000", copy_block)
         self.assertIn("Citra → Ana: IDR 150,000", copy_block)
+
+
+class TestWeightedShares(unittest.TestCase):
+    def test_two_shares(self):
+        out = split_expenses("Ana (2 shares) paid 300k IDR, Budi paid 0 IDR, Citra paid 0 IDR")
+        self.assertIn("per share, weighted", out)
+        self.assertIn("Budi → Ana: IDR 75,000", out)
+        self.assertIn("Citra → Ana: IDR 75,000", out)
