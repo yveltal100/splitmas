@@ -5,8 +5,8 @@
 <body><main><p>🎄 Merry Shipmas · Fetch.ai</p><h1>Splitmas</h1>
 <p>Who paid what? One line in, fewest repayments out. Mixed currencies convert at live FX rates.</p>
 <div class="card"><textarea id="in">Ana paid 300k IDR, Budi paid 150k IDR, Citra paid 0 IDR</textarea>
-<p><button onclick="go()">Split it</button> <button onclick="copyOut()">Copy for WhatsApp</button></p>
-<pre id="out">Your split will appear here.</pre></div>
+<p><button id="splitBtn" onclick="go()">Split it</button> <button onclick="copyOut()">Copy for WhatsApp</button></p>
+<pre id="out" aria-live="polite">Your split will appear here.</pre></div>
 <p>Hire the agent in ASI:One: <b>splitmas</b> · agent1qvxwjyeea9yeq9dja8ce8x7r9w5qxschvdx54q3u7vdqe29udexkgvx0v7u</p></main>
 <script>
 const CUR=["IDR","USD","EUR","GBP","SGD","MYR","JPY","AUD","THB","PHP","VND","KRW","CNY","HKD","INR"];
@@ -43,6 +43,10 @@ async function fxRate(from,to){
   if(typeof rate!=="number"||!isFinite(rate))throw new Error("No "+from+"→"+to+" rate in FX response");
   return rate}
 async function go(){
+  const btn=document.getElementById("splitBtn");
+  btn.disabled=true;
+  try{await run()}finally{btn.disabled=false;btn.textContent="Split it"}}
+async function run(){
   const text=document.getElementById("in").value;
   const out=document.getElementById("out");
   copyText="";out.textContent="Calculating…";
@@ -63,6 +67,14 @@ async function go(){
   const sm=text.match(/(?:settle|settled|settlement)\s+(?:in|using)\s+([A-Za-z]{3})\b|(?:dalam|pakai)\s+([A-Za-z]{3})\b/i);
   if(sm){const want=(sm[1]||sm[2]).toUpperCase();if(CUR.includes(want))base=want}
   let payments=[],notes=[],bd=[];
+  const foreign=[...new Set(e.filter(x=>x[2]&&x[2]!==base&&x[1]!==0).map(x=>x[2]))];
+  if(foreign.length){
+    // Feedback @mrx960626: never leave the old result up with no sign of
+    // work. Clear it and say exactly what is being converted, then yield
+    // a frame so the browser actually paints this state before fetching.
+    out.textContent=`Converting live FX rates… (${foreign.join(", ")} → ${base})`;
+    document.getElementById("splitBtn").textContent="Converting…";
+    await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)))}
   try{
     for(const[n,a,c,wt]of e){
       const wtag=wt!==1?` (${wt} shares)`:"";
