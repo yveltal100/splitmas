@@ -5,7 +5,7 @@
 <body><main><p>🎄 Merry Shipmas · Fetch.ai</p><h1>Splitmas</h1>
 <p>Who paid what? One line in, fewest repayments out. Mixed currencies convert at live FX rates.</p>
 <div class="card"><textarea id="in">Ana paid 300k IDR, Budi paid 150k IDR, Citra paid 0 IDR</textarea>
-<p><button id="splitBtn" onclick="go()">Split it</button> <button onclick="copyOut()">Copy for WhatsApp</button></p>
+<p><button id="splitBtn" onclick="go()">Split it</button> <button onclick="copyOut()">Copy for WhatsApp</button> <button onclick="copyLink()">Copy share link</button></p>
 <pre id="out" aria-live="polite">Your split will appear here.</pre></div>
 <p>Hire the agent in ASI:One: <b>splitmas</b> · agent1qvxwjyeea9yeq9dja8ce8x7r9w5qxschvdx54q3u7vdqe29udexkgvx0v7u</p></main>
 <script>
@@ -59,7 +59,7 @@ async function run(){
       const total=amt(among[1]),share=total/names.length;
       copyText="Splitmas: everyone owes "+fmt(share,cur);
       out.textContent=`Split ${fmt(total,cur)} across ${names.length} people (${fmt(share,cur)} each): ${names.join(", ")}.\n\nCopy for WhatsApp:\n${copyText}`;
-      return}}
+      history.replaceState(null,"",shareURL());return}}
   const e=parse(text);
   if(e.length<2){out.textContent="Example: Ana paid 300k IDR, Budi paid 150k IDR, Citra paid 0 IDR";return}
   const stated=e.filter(x=>x[2]&&x[1]!==0).map(x=>x[2]);
@@ -126,6 +126,15 @@ async function run(){
     +(tr.length?tr.map(t=>"- "+t).join("\n"):"- Everyone is already even 🎉")
     +(tip?`\n\nIncludes ${tip}% tip/tax, split equally.`:"")
     +(notes.length?"\n\n"+[...new Set(notes)].join("; ")+" (frankfurter.app)":"")
-    +"\n\nCopy for WhatsApp:\n"+copyText}
+    +"\n\nCopy for WhatsApp:\n"+copyText;
+  history.replaceState(null,"",shareURL())}
+function shareURL(){return location.origin+location.pathname+"?s="+encodeURIComponent(document.getElementById("in").value.trim())}
+function copyLink(){navigator.clipboard.writeText(shareURL());
+  const o=document.getElementById("out");o.textContent+="\n\n🔗 Share link copied — anyone opening it sees this exact split."}
 function copyOut(){if(copyText)navigator.clipboard.writeText(copyText)}
+// Shareable link state: ?s=<encoded split> restores the exact input
+// and runs it, so a shared link shows the same result. Stateless —
+// nothing is stored on any server.
+(function(){const q=new URLSearchParams(location.search).get("s");
+  if(q){document.getElementById("in").value=q;go()}})();
 </script></body></html>

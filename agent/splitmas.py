@@ -1,6 +1,6 @@
 """Splitmas: deterministic group-expense splitting with live FX lookup."""
 from __future__ import annotations
-import json, re, time, urllib.request
+import json, re, time, urllib.parse, urllib.request
 from decimal import Decimal, ROUND_HALF_UP
 
 _CURRENCIES = {"IDR","USD","EUR","GBP","SGD","MYR","JPY","AUD","THB","PHP","VND","KRW","CNY","HKD","INR"}
@@ -91,6 +91,14 @@ def _fmt_rate(rate: Decimal, cur: str) -> str:
         return _fmt(rate, cur)
     return f"{cur} {rate:.6f}".rstrip("0").rstrip(".")
 
+SHARE_BASE = "https://yveltal100.github.io/splitmas/"
+
+def share_link(text: str) -> str:
+    """Stateless shareable link: the split itself travels in the URL,
+    so anyone opening it sees the same input and result. No server,
+    no account, nothing stored."""
+    return SHARE_BASE + "?s=" + urllib.parse.quote(text.strip(), safe="")
+
 def split_expenses(text: str) -> str:
     among = re.search(r"(?:split|divide|bagi)\s+(?:Rp|\$|€|£|¥)?\s*([0-9][0-9.,]*\s*(?:k|rb|ribu|jt|juta)?)\s*([A-Za-z]{3})?\s+(?:among|between|for|ke|untuk)\s+(.+)", text, re.I)
     if among:
@@ -102,7 +110,8 @@ def split_expenses(text: str) -> str:
             share = total / len(names)
             return (f"**Splitmas** split {_fmt(total, cur)} across {len(names)} people "
                     f"({_fmt(share, cur)} each): " + ", ".join(n.title() for n in names) + ".\n\n"
-                    f"**Copy for WhatsApp:**\n```\nSplitmas: everyone owes {_fmt(share, cur)}\n```")
+                    f"**Copy for WhatsApp:**\n```\nSplitmas: everyone owes {_fmt(share, cur)}\n```\n\n"
+                    f"**Share this split:** {share_link(text)}")
     entries = parse_expenses(text)
     if len(entries) < 2:
         return ("Send me who paid what, one line is enough. Example:\n"
@@ -171,4 +180,5 @@ def split_expenses(text: str) -> str:
     copy_lines += [b[2:] for b in breakdown]
     copy_lines += transfers or ["All even 🎉"]
     lines += ["", "**Copy for WhatsApp:**", "```"] + copy_lines + ["```"]
+    lines += ["", f"**Share this split:** {share_link(text)}"]
     return "\n".join(lines)

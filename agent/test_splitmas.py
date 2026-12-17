@@ -88,3 +88,22 @@ class TestV8Hardening(unittest.TestCase):
         out = split_expenses("Ana (10 shares) paid 300k IDR, Budi paid 0 IDR")
         self.assertIn("(10 shares)", out)
         self.assertNotIn("1E+1", out)
+
+
+class TestShareLink(unittest.TestCase):
+    def test_share_link_roundtrip(self):
+        from splitmas import share_link
+        import urllib.parse
+        text = "Ana paid 20 USD, Budi paid 300k IDR, Citra paid 0"
+        link = share_link(text)
+        self.assertTrue(link.startswith("https://yveltal100.github.io/splitmas/?s="))
+        self.assertEqual(urllib.parse.unquote(link.split("?s=",1)[1]), text)
+
+    def test_result_contains_share_link(self):
+        out = split_expenses("Ana paid 300k IDR, Budi paid 150k IDR, Citra paid 0 IDR")
+        self.assertIn("**Share this split:** https://yveltal100.github.io/splitmas/?s=", out)
+        self.assertIn("Ana%20paid%20300k%20IDR", out)
+
+    def test_among_contains_share_link(self):
+        out = split_expenses("split 450k IDR among Ana, Budi, Citra")
+        self.assertIn("**Share this split:**", out)
