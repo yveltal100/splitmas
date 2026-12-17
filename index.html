@@ -36,7 +36,7 @@ const fmt=(v,c)=>{const d=ZERO_DEC.includes(c)?0:2;
   return c+" "+v.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d})};
 const fmtr=(r,c)=>r>=0.01?fmt(r,c):c+" "+r.toFixed(6).replace(/0+$/,"").replace(/\.$/,"");
 async function fxRate(from,to){
-  const res=await fetch(`https://api.frankfurter.app/latest?from=${from}&to=${to}`);
+  const res=await fetch(`https://api.frankfurter.dev/v1/latest?from=${from}&to=${to}`);
   if(!res.ok)throw new Error("FX service answered "+res.status);
   const data=await res.json();
   const rate=data&&data.rates?data.rates[to]:undefined;
@@ -125,7 +125,7 @@ async function run(){
     +bd.join("\n")+"\n\nFewest repayments:\n"
     +(tr.length?tr.map(t=>"- "+t).join("\n"):"- Everyone is already even 🎉")
     +(tip?`\n\nIncludes ${tip}% tip/tax, split equally.`:"")
-    +(notes.length?"\n\n"+[...new Set(notes)].join("; ")+" (frankfurter.app)":"")
+    +(notes.length?"\n\n"+[...new Set(notes)].join("; ")+" (frankfurter.dev)":"")
     +"\n\nCopy for WhatsApp:\n"+copyText;
   history.replaceState(null,"",shareURL())}
 function shareURL(){return location.origin+location.pathname+"?s="+encodeURIComponent(document.getElementById("in").value.trim())}

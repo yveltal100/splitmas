@@ -73,7 +73,7 @@ def fx_rate(src: str, dst: str) -> Decimal:
     key = (src, dst); now = time.time()
     if key in _cache and now - _cache[key][0] < 3600:
         return _cache[key][1]
-    url = f"https://api.frankfurter.app/latest?from={src}&to={dst}"
+    url = f"https://api.frankfurter.dev/v1/latest?from={src}&to={dst}"
     req = urllib.request.Request(url, headers={"User-Agent":"Splitmas/1.0"})
     with urllib.request.urlopen(req, timeout=5) as r:
         data = json.loads(r.read().decode())
@@ -175,7 +175,7 @@ def split_expenses(text: str) -> str:
     if tip_pct:
         lines += ["", f"_Includes {tip_pct}% tip/tax, split equally._"]
     if fx_notes:
-        lines += ["", "_" + "; ".join(sorted(set(fx_notes))) + " (frankfurter.app)_"]
+        lines += ["", "_" + "; ".join(sorted(set(fx_notes))) + " (frankfurter.dev)_"]
     copy_lines = [f"Splitmas split {_fmt(total, base)} ({per})"]
     copy_lines += [b[2:] for b in breakdown]
     copy_lines += transfers or ["All even 🎉"]
