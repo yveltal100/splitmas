@@ -55,15 +55,17 @@ def parse_expenses(text: str):
             cur = _SYMBOLS.get(m.group(2) or "", "" if amount == 0 else "IDR")
         name = re.sub(r"\([^)]*\)", "", name).strip(" :")
         entries.append((name.title(), amount, cur, weight))
-    # de-dupe by name, summing
-    merged: dict[str, list] = {}
+    # De-dupe by (name, currency), summing. The same person paying in two
+    # currencies keeps both payments; they merge later, after conversion.
+    merged: dict[tuple[str, str], list] = {}
     for name, amt, cur, weight in entries:
-        if name in merged and merged[name][1] == cur:
-            merged[name][0] += amt
-            merged[name][2] = max(merged[name][2], weight)
-        elif name not in merged:
-            merged[name] = [amt, cur, weight]
-    return [(n, v[0], v[1], v[2]) for n, v in merged.items()]
+        key = (name, cur)
+        if key in merged:
+            merged[key][0] += amt
+            merged[key][1] = max(merged[key][1], weight)
+        else:
+            merged[key] = [amt, weight]
+    return [(n, v[0], c, v[1]) for (n, c), v in merged.items()]
 
 def fx_rate(src: str, dst: str) -> Decimal:
     if src == dst:
@@ -113,20 +115,33 @@ def split_expenses(text: str) -> str:
         want = (settle_m.group(1) or settle_m.group(2)).upper()
         if want in _CURRENCIES:
             base = want
-    converted, fx_notes, breakdown = [], [], []
+    payments, fx_notes, breakdown = [], [], []
     for name, amt, cur, weight in entries:
-        wtag = f" ({weight.normalize()} shares)" if weight != 1 else ""
+        wtag = f" ({format(weight.normalize(), 'f')} shares)" if weight != 1 else ""
         if cur in ("", base) or amt == 0:
-            converted.append((name, amt if cur in ("", base) else Decimal(0), weight))
+            payments.append((name, amt if cur in ("", base) else Decimal(0), weight))
             breakdown.append(f"- {name}{wtag}: {_fmt(amt if cur in ('', base) else Decimal(0), base)}")
         else:
             rate = fx_rate(cur, base)
-            converted.append((name, amt * rate, weight))
+            payments.append((name, amt * rate, weight))
             fx_notes.append(f"live FX: 1 {cur} = {_fmt_rate(rate, base)}")
             breakdown.append(f"- {name}{wtag}: {_fmt(amt, cur)} → {_fmt(amt * rate, base)} (1 {cur} = {_fmt_rate(rate, base)})")
+    # One balance per person, even if they paid in several currencies.
+    merged_people: dict[str, list] = {}
+    for name, amt, weight in payments:
+        if name in merged_people:
+            merged_people[name][0] += amt
+            merged_people[name][1] = max(merged_people[name][1], weight)
+        else:
+            merged_people[name] = [amt, weight]
+    converted = [(n, v[0], v[1]) for n, v in merged_people.items()]
     tip_m = re.search(r"(?:(\d+(?:[.,]\d+)?)\s*%\s*(?:tip|tax|service|pajak)|(?:tip|tax|service|pajak)\s*(\d+(?:[.,]\d+)?)\s*%)", text, re.I)
     tip_pct = Decimal((tip_m.group(1) or tip_m.group(2)).replace(",", ".")) if tip_m else Decimal(0)
     if tip_pct:
+        # Breakdown lines are pre-tip, so add the tip as its own line:
+        # breakdown lines + tip line = total.
+        tip_amt = sum(a for _, a, _ in converted) * tip_pct / 100
+        breakdown.append(f"- Tip/tax ({format(tip_pct.normalize(), 'f')}%): {_fmt(tip_amt, base)}")
         converted = [(n, a * (1 + tip_pct / 100), w) for n, a, w in converted]
     total = sum(a for _, a, _ in converted)
     wsum = sum(w for _, _, w in converted)

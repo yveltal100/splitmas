@@ -28,7 +28,9 @@ Ana (2 shares) paid 300k IDR, Budi paid 0 IDR, Citra paid 0 IDR
 ```
 
 Mark someone `(2 shares)` for a double share (couples, bigger rooms). Add `settle in <currency>` to choose the settlement currency; the copyable
-WhatsApp summary includes the per-expense breakdown.
+WhatsApp summary includes the per-expense breakdown. The same person can pay
+in several currencies — every payment counts, and tip/tax appears as its
+own breakdown line so the lines add up to the total.
 
 Built for Merry Shipmas 2026, Fetch.ai lane. The web version is `index.html`
 (GitHub Pages); the ASI:One agent lives in `agent/`.

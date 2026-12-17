@@ -1,4 +1,7 @@
 import unittest
+from decimal import Decimal
+from unittest.mock import patch
+import splitmas
 from splitmas import parse_expenses, split_expenses
 class T(unittest.TestCase):
     def test_parse(self):
@@ -61,3 +64,27 @@ class TestWeightedShares(unittest.TestCase):
         self.assertIn("per share, weighted", out)
         self.assertIn("Budi → Ana: IDR 75,000", out)
         self.assertIn("Citra → Ana: IDR 75,000", out)
+
+
+class TestV8Hardening(unittest.TestCase):
+    def test_same_person_two_currencies_both_counted(self):
+        entries = parse_expenses("Ana paid $20, Ana paid 300k IDR, Budi paid 0 IDR")
+        self.assertEqual(len(entries), 3)
+        with patch.object(splitmas, "fx_rate", return_value=Decimal(16000)):
+            out = split_expenses("Ana paid $20, Ana paid 300k IDR, Budi paid 0 IDR")
+        # 20*16000 + 300k = 620k across 2 people; Budi owes half.
+        self.assertIn("IDR 620,000 across 2 people", out)
+        self.assertIn("Budi → Ana: IDR 310,000", out)
+        self.assertIn("- Ana: USD 20.00 → IDR 320,000", out)
+        self.assertIn("- Ana: IDR 300,000", out)
+
+    def test_tip_line_in_breakdown_reconciles(self):
+        out = split_expenses("Ana paid 300k IDR, Budi paid 0 IDR, plus 10% tip")
+        self.assertIn("- Tip/tax (10%): IDR 30,000", out)
+        copy_block = out.split("**Copy for WhatsApp:**")[1]
+        self.assertIn("Tip/tax (10%): IDR 30,000", copy_block)
+
+    def test_ten_shares_label_not_scientific(self):
+        out = split_expenses("Ana (10 shares) paid 300k IDR, Budi paid 0 IDR")
+        self.assertIn("(10 shares)", out)
+        self.assertNotIn("1E+1", out)

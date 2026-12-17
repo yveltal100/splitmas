@@ -10,18 +10,110 @@
 <p>Hire the agent in ASI:One: <b>splitmas</b> · agent1qvxwjyeea9yeq9dja8ce8x7r9w5qxschvdx54q3u7vdqe29udexkgvx0v7u</p></main>
 <script>
 const CUR=["IDR","USD","EUR","GBP","SGD","MYR","JPY","AUD","THB","PHP","VND","KRW","CNY","HKD","INR"];
-function amt(s){s=s.toLowerCase().replace(/\s/g,"");let m=1;if(/(k|rb|ribu)$/.test(s)){m=1e3;s=s.replace(/(k|rb|ribu)$/,"")}else if(/(jt|juta)$/.test(s)){m=1e6;s=s.replace(/(jt|juta)$/,"")}if(/^\d{1,3}([.,]\d{3})+$/.test(s))s=s.replace(/[.,]/g,"");else s=s.replace(",",".");return parseFloat(s)*m}
-function parse(t){let out=[];for(let part of t.split(/[;\n]+|,\s+(?=[A-Za-z])/)){const wm=part.match(/\((\d+(?:[.,]\d+)?)\s*(?:shares?|bagian)\)/i);const wt=wm?parseFloat(wm[1].replace(",",".")):1;if(wm)part=(part.slice(0,wm.index)+" "+part.slice(wm.index+wm[0].length)).trim();const z=part.match(/([A-Za-z][A-Za-z .'-]{0,24}?)\s+(?:(?:tidak|belum|nggak|gak)\s+(?:bayar|membayar)|didn't\s+pay|did\s+not\s+pay|paid\s+nothing)/i);if(z){out.push([z[1].trim(),0,"",wt]);continue}const m=part.match(/([A-Za-z][A-Za-z .'-]{0,24}?)\s+(?:paid|pay|bayar|membayar)?\s*(Rp|\$|€|£|¥)?\s*([0-9][0-9.,]*\s*(?:k|rb|ribu|jt|juta)?)\s*([A-Za-z]{3})?/i);if(!m||/^(tip|tax|service|pajak|total)$/i.test(m[1].trim()))continue;const a=amt(m[3]);let cur=(m[4]||"").toUpperCase();if(!CUR.includes(cur))cur={"$":"USD","€":"EUR","£":"GBP","¥":"JPY","Rp":"IDR"}[m[2]]||(a===0?"":"IDR");out.push([m[1].trim(),a,cur,wt])}return out}
-const fmt=(v,c)=>c+" "+v.toLocaleString("en-US",{maximumFractionDigits:["IDR","JPY","KRW","VND"].includes(c)?0:2});
-async function go(){const e=parse(document.getElementById("in").value);const out=document.getElementById("out");
-if(e.length<2){out.textContent="Example: Ana paid 300k IDR, Budi paid 150k IDR, Citra paid 0 IDR";return}
-const stated=e.filter(x=>x[2]&&x[1]!==0).map(x=>x[2]);let base=stated.includes("IDR")?"IDR":(stated[0]||"IDR");const sm=document.getElementById("in").value.match(/(?:settle|settled|settlement)\s+(?:in|using)\s+([A-Za-z]{3})\b|(?:dalam|pakai)\s+([A-Za-z]{3})\b/i);if(sm){const want=(sm[1]||sm[2]).toUpperCase();if(CUR.includes(want))base=want}let conv=[],notes=[],bd=[];const fmtr=(r,c)=>r>=0.01?fmt(r,c):c+" "+r.toFixed(6).replace(/0+$/,"").replace(/\.$/,"");
-for(const[n,a,c,wt]of e){const wtag=wt!==1?` (${wt} shares)`:"";if(c===""||c===base||a===0){conv.push([n,c===""||c===base?a:0,wt]);bd.push(`- ${n}${wtag}: ${fmt(c===""||c===base?a:0,base)}`)}else{const r=await(await fetch(`https://api.frankfurter.app/latest?from=${c}&to=${base}`)).json();conv.push([n,a*r.rates[base],wt]);notes.push(`live FX: 1 ${c} = ${fmtr(r.rates[base],base)}`);bd.push(`- ${n}${wtag}: ${fmt(a,c)} → ${fmt(a*r.rates[base],base)} (1 ${c} = ${fmtr(r.rates[base],base)})`)}}
-const tipM=document.getElementById("in").value.match(/(?:(\d+(?:[.,]\d+)?)\s*%\s*(?:tip|tax|service|pajak)|(?:tip|tax|service|pajak)\s*(\d+(?:[.,]\d+)?)\s*%)/i);const tip=tipM?parseFloat((tipM[1]||tipM[2]).replace(",",".")):0;if(tip)conv=conv.map(([n,a,wt])=>[n,a*(1+tip/100),wt]);
-const total=conv.reduce((s,x)=>s+x[1],0),wsum=conv.reduce((s,x)=>s+x[2],0),share=total/wsum,weighted=conv.some(x=>x[2]!==1),per=weighted?fmt(share,base)+" per share, weighted":fmt(share,base)+" each";
-let d=conv.filter(x=>x[1]<share*x[2]-.005).map(x=>[x[0],share*x[2]-x[1]]).sort((a,b)=>b[1]-a[1]);
-let cr=conv.filter(x=>x[1]>share*x[2]+.005).map(x=>[x[0],x[1]-share*x[2]]).sort((a,b)=>b[1]-a[1]);
-let tr=[],i=0,j=0;while(i<d.length&&j<cr.length){const p=Math.min(d[i][1],cr[j][1]);if(p>.005)tr.push(`${d[i][0]} → ${cr[j][0]}: ${fmt(p,base)}`);d[i][1]-=p;cr[j][1]-=p;if(d[i][1]<=.005)i++;if(cr[j][1]<=.005)j++}
-out.textContent=`Split ${fmt(total,base)} across ${conv.length} people (${per}).\n\nBreakdown:\n`+bd.join("\n")+"\n\nFewest repayments:\n"+(tr.length?tr.map(t=>"- "+t).join("\n"):"- Everyone is already even 🎉")+(notes.length?"\n\n"+[...new Set(notes)].join("; ")+" (frankfurter.app)":"")+"\n\nCopy for WhatsApp:\nSplitmas split "+fmt(total,base)+" ("+per+")\n"+bd.map(x=>x.slice(2)).join("\n")+"\n"+(tr.join("\n")||"All even 🎉")}
-function copyOut(){navigator.clipboard.writeText(document.getElementById("out").textContent)}
+const SYM={"$":"USD","€":"EUR","£":"GBP","¥":"JPY","Rp":"IDR"};
+let copyText="";
+function amt(s){s=s.toLowerCase().replace(/\s/g,"");let m=1;
+  if(/(k|rb|ribu)$/.test(s)){m=1e3;s=s.replace(/(k|rb|ribu)$/,"")}
+  else if(/(jt|juta)$/.test(s)){m=1e6;s=s.replace(/(jt|juta)$/,"")}
+  if(/^\d{1,3}([.,]\d{3})+$/.test(s))s=s.replace(/[.,]/g,"");else s=s.replace(",",".");
+  return parseFloat(s)*m}
+function title(n){return n.trim().replace(/\s+/g," ").replace(/\b\w/g,c=>c.toUpperCase())}
+function parse(t){let out=[];
+  for(let part of t.split(/[;\n]+|,\s+(?=[A-Za-z])/)){
+    const wm=part.match(/\((\d+(?:[.,]\d+)?)\s*(?:shares?|bagian)\)/i);
+    const wt=wm?parseFloat(wm[1].replace(",",".")):1;
+    if(wm)part=(part.slice(0,wm.index)+" "+part.slice(wm.index+wm[0].length)).trim();
+    const z=part.match(/([A-Za-z][A-Za-z .'-]{0,24}?)\s+(?:(?:tidak|belum|nggak|gak)\s+(?:bayar|membayar)|didn't\s+pay|did\s+not\s+pay|paid\s+nothing|hasn't\s+paid)/i);
+    if(z){out.push([title(z[1]),0,"",wt]);continue}
+    const m=part.match(/([A-Za-z][A-Za-z .'-]{0,24}?)\s+(?:paid|pay|bayar|membayar)?\s*(Rp|\$|€|£|¥)?\s*([0-9][0-9.,]*\s*(?:k|rb|ribu|jt|juta)?)\s*([A-Za-z]{3})?/i);
+    if(!m||/^(tip|tax|service|pajak|total|plus)$/i.test(m[1].trim()))continue;
+    const a=amt(m[3]);let cur=(m[4]||"").toUpperCase();
+    if(!CUR.includes(cur))cur=SYM[m[2]]||(a===0?"":"IDR");
+    out.push([title(m[1]),a,cur,wt])}
+  return out}
+const ZERO_DEC=["IDR","JPY","KRW","VND"];
+const fmt=(v,c)=>{const d=ZERO_DEC.includes(c)?0:2;
+  return c+" "+v.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d})};
+const fmtr=(r,c)=>r>=0.01?fmt(r,c):c+" "+r.toFixed(6).replace(/0+$/,"").replace(/\.$/,"");
+async function fxRate(from,to){
+  const res=await fetch(`https://api.frankfurter.app/latest?from=${from}&to=${to}`);
+  if(!res.ok)throw new Error("FX service answered "+res.status);
+  const data=await res.json();
+  const rate=data&&data.rates?data.rates[to]:undefined;
+  if(typeof rate!=="number"||!isFinite(rate))throw new Error("No "+from+"→"+to+" rate in FX response");
+  return rate}
+async function go(){
+  const text=document.getElementById("in").value;
+  const out=document.getElementById("out");
+  copyText="";out.textContent="Calculating…";
+  // "split 450k IDR among Ana, Budi, Citra"
+  const among=text.match(/(?:split|divide|bagi)\s+(?:Rp|\$|€|£|¥)?\s*([0-9][0-9.,]*\s*(?:k|rb|ribu|jt|juta)?)\s*([A-Za-z]{3})?\s+(?:among|between|for|ke|untuk)\s+(.+)/i);
+  if(among){
+    const names=among[3].split(/,|\band\b|\bdan\b/).map(n=>title(n.replace(/\.$/,""))).filter(Boolean);
+    let cur=(among[2]||"IDR").toUpperCase();if(!CUR.includes(cur))cur="IDR";
+    if(names.length>=2){
+      const total=amt(among[1]),share=total/names.length;
+      copyText="Splitmas: everyone owes "+fmt(share,cur);
+      out.textContent=`Split ${fmt(total,cur)} across ${names.length} people (${fmt(share,cur)} each): ${names.join(", ")}.\n\nCopy for WhatsApp:\n${copyText}`;
+      return}}
+  const e=parse(text);
+  if(e.length<2){out.textContent="Example: Ana paid 300k IDR, Budi paid 150k IDR, Citra paid 0 IDR";return}
+  const stated=e.filter(x=>x[2]&&x[1]!==0).map(x=>x[2]);
+  let base=stated.includes("IDR")?"IDR":(stated[0]||"IDR");
+  const sm=text.match(/(?:settle|settled|settlement)\s+(?:in|using)\s+([A-Za-z]{3})\b|(?:dalam|pakai)\s+([A-Za-z]{3})\b/i);
+  if(sm){const want=(sm[1]||sm[2]).toUpperCase();if(CUR.includes(want))base=want}
+  let payments=[],notes=[],bd=[];
+  try{
+    for(const[n,a,c,wt]of e){
+      const wtag=wt!==1?` (${wt} shares)`:"";
+      if(c===""||c===base||a===0){
+        const v=(c===""||c===base)?a:0;
+        payments.push([n,v,wt]);bd.push(`- ${n}${wtag}: ${fmt(v,base)}`);
+      }else{
+        const r=await fxRate(c,base);
+        payments.push([n,a*r,wt]);
+        notes.push(`live FX: 1 ${c} = ${fmtr(r,base)}`);
+        bd.push(`- ${n}${wtag}: ${fmt(a,c)} → ${fmt(a*r,base)} (1 ${c} = ${fmtr(r,base)})`);
+      }}
+  }catch(err){
+    copyText="";
+    out.textContent="⚠️ Couldn't fetch live FX rates ("+err.message+"). Nothing was calculated — check your connection and tap Split it again.";
+    return}
+  // One balance per person, even if they paid in several currencies.
+  const people=new Map();
+  for(const[n,a,wt]of payments){
+    if(people.has(n)){const p=people.get(n);p[1]+=a;p[2]=Math.max(p[2],wt)}
+    else people.set(n,[n,a,wt])}
+  let conv=[...people.values()];
+  const tipM=text.match(/(?:(\d+(?:[.,]\d+)?)\s*%\s*(?:tip|tax|service|pajak)|(?:tip|tax|service|pajak)\s*(\d+(?:[.,]\d+)?)\s*%)/i);
+  const tip=tipM?parseFloat((tipM[1]||tipM[2]).replace(",",".")):0;
+  if(tip){
+    // Breakdown lines are pre-tip, so the tip gets its own line:
+    // breakdown lines + tip line = total.
+    const tipAmt=conv.reduce((s,x)=>s+x[1],0)*tip/100;
+    bd.push(`- Tip/tax (${tip}%): ${fmt(tipAmt,base)}`);
+    conv=conv.map(([n,a,wt])=>[n,a*(1+tip/100),wt])}
+  const total=conv.reduce((s,x)=>s+x[1],0),
+        wsum=conv.reduce((s,x)=>s+x[2],0),
+        share=total/wsum,
+        weighted=conv.some(x=>x[2]!==1),
+        per=weighted?fmt(share,base)+" per share, weighted":fmt(share,base)+" each";
+  let d=conv.filter(x=>x[1]<share*x[2]-.005).map(x=>[x[0],share*x[2]-x[1]]).sort((a,b)=>b[1]-a[1]);
+  let cr=conv.filter(x=>x[1]>share*x[2]+.005).map(x=>[x[0],x[1]-share*x[2]]).sort((a,b)=>b[1]-a[1]);
+  let tr=[],i=0,j=0;
+  while(i<d.length&&j<cr.length){
+    const p=Math.min(d[i][1],cr[j][1]);
+    if(p>.005)tr.push(`${d[i][0]} → ${cr[j][0]}: ${fmt(p,base)}`);
+    d[i][1]-=p;cr[j][1]-=p;
+    if(d[i][1]<=.005)i++;if(cr[j][1]<=.005)j++}
+  copyText="Splitmas split "+fmt(total,base)+" ("+per+")\n"
+    +bd.map(x=>x.slice(2)).join("\n")+"\n"
+    +(tr.join("\n")||"All even 🎉");
+  out.textContent=`Split ${fmt(total,base)} across ${conv.length} people (${per}).\n\nBreakdown:\n`
+    +bd.join("\n")+"\n\nFewest repayments:\n"
+    +(tr.length?tr.map(t=>"- "+t).join("\n"):"- Everyone is already even 🎉")
+    +(tip?`\n\nIncludes ${tip}% tip/tax, split equally.`:"")
+    +(notes.length?"\n\n"+[...new Set(notes)].join("; ")+" (frankfurter.app)":"")
+    +"\n\nCopy for WhatsApp:\n"+copyText}
+function copyOut(){if(copyText)navigator.clipboard.writeText(copyText)}
 </script></body></html>
